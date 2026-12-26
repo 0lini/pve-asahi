@@ -1,0 +1,97 @@
+# pve-asahi
+
+Proxmox VE on Apple Silicon Macs: the Proxmox kernel with the Asahi Linux patches, on Debian 13
+"trixie" with the Debian Bananas boot chain (m1n1, U-Boot, GRUB).
+
+**Unofficial.** Not provided, endorsed or supported by Proxmox Server Solutions GmbH or the Asahi
+Linux project. Proxmox is a registered trademark of Proxmox Server Solutions GmbH.
+
+## Status
+
+Running on one machine: Mac mini M2 (Mac14,3, 8 GB), Proxmox VE 9.3, kernel `7.3.11-1asahi2-pve`.
+
+| Works, tested | Loads, not exercised | Not tested |
+|---|---|---|
+| unattended boot, stable uptime | ZFS 2.4.4 module | LXC containers, backups, migration |
+| KVM: arm64 Linux guest, UEFI, `-cpu host` | Wi-Fi, Bluetooth | NFS and other network storage |
+| NVMe, wired Ethernet bridge, USB-A | GPU and display driver | Windows guests |
+| apt pinning against generic kernels | USB-C / Thunderbolt ports | any Mac other than the M2 mini |
+
+Hardware support is whatever Asahi Linux supports for the kernel series: M1 and M2 machines, M3
+since late 2026. M4 and M5 do not work.
+
+## Why a separate kernel
+
+The official Proxmox arm64 kernel uses 4K pages and has no Asahi patches; Apple's DART IOMMU needs
+16K pages and most platform drivers are not upstream yet. This build is `proxmox-kernel` 7.3 plus:
+
+- the Asahi downstream patches as `debian/patches/asahi/`, one patch per Asahi topic branch
+- 16K pages and the Apple platform options, set like the Fedora Asahi Remix 16k kernel
+- the Apple SoC watchdog driver built in. The boot loader hands over with the watchdog armed, and
+  Proxmox blacklists all watchdog modules, so as a module the machine resets 55 seconds after boot
+- the Apple device trees in the kernel package, where `update-m1n1` picks them up
+
+m1n1 2.0 or newer is required: with Debian trixie's m1n1 1.4 the USB-C PHY driver fails to probe.
+The repository therefore carries m1n1 and asahi-scripts from Debian testing.
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `kernel/` | build container, native build script, scripts to import an Asahi tag and derive the config |
+| `repo/mkrepo.sh` | assembles the apt repository from the built packages |
+| `install/pve-asahi-setup.sh` | turns Debian trixie on an Apple Silicon Mac into a Proxmox VE host |
+| `image/build-rootfs.sh` | builds a minimal Debian trixie root filesystem image (development bootstrap) |
+
+The kernel source is a separate repository: a clone of `git.proxmox.com/git/proxmox-kernel.git`
+with the packaging branch `asahi/7.3`.
+
+## Building the kernel
+
+On an arm64 Linux host with podman, about 45 minutes and 40 GB on an M2:
+
+    kernel/build.sh /path/to/proxmox-kernel      # checked out on asahi/7.3
+    repo/mkrepo.sh /path/to/proxmox-kernel/build-output dist/repo [gpg key id]
+
+## Installing
+
+Install Debian 13 with the [Debian Bananas](https://wiki.debian.org/Teams/Bananas) installer, boot
+it, then as root:
+
+    install/pve-asahi-setup.sh --repo <repository URL or directory> --keyring <keyring.gpg> \
+        --fqdn pve.example.org --bridge 192.0.2.10/24 --gateway 192.0.2.1
+
+Reboot, set a root password and open `https://<address>:8006`.
+
+## Updating to a new Proxmox or Asahi release
+
+Inside the build container, in the `proxmox-kernel` checkout:
+
+    git fetch origin && git merge origin/proxmox/7.3      # new Proxmox release
+    gbp pq import --force
+    git fetch asahi tag asahi-7.3.x-y
+    # drop the old asahi commits from the patch queue, then:
+    ../pve-asahi/kernel/apply-asahi.sh v7.3.x asahi-7.3.x-y   # stops on conflicts, rerun to resume
+    debian/rules updateconfig
+    gbp pq export && git add debian && git commit -s
+    dch -v 7.3.x-1asahi1 ... && debian/rules debian/control && git commit -s debian/changelog debian/control
+
+`kernel/gen-asahi-opts.py` regenerates the Apple section of `debian/rules.d/config-arm64.opts` from
+a Fedora Asahi Remix kernel config (`/lib/modules/<version>/config` in the `kernel-16k-core` RPM).
+
+## Known issues
+
+- A USB keyboard on the USB-A ports does not work in U-Boot or GRUB, so another kernel cannot be
+  picked from the boot menu with it. Try a new kernel once with `grub-reboot` before making it the
+  default. If a kernel does not boot, hold the power button, start macOS and restore
+  `m1n1/boot.bin.old` on the EFI partition, or reinstall.
+- `proxmox-boot-tool` and ZFS on root are not supported; boot is m1n1, U-Boot, GRUB on ext4.
+- Kernel log noise: missing optional `tigon/tg357766.bin` (Ethernet works), no firmware for the
+  video decoder, Bluetooth codec warnings.
+- Kernel updates are not automatic. They need a merge and rebuild for every Proxmox or Asahi release.
+
+## Licence
+
+The scripts here are MIT licensed. The kernel is GPL-2.0; the complete corresponding source of the
+distributed packages is the `asahi/7.3` branch at the commit recorded in each package under
+`/usr/share/doc/proxmox-kernel-*/SOURCE`.
