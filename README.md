@@ -8,7 +8,7 @@ Linux project. Proxmox is a registered trademark of Proxmox Server Solutions Gmb
 
 ## Status
 
-Running on one machine: Mac mini M2 (Mac14,3, 8 GB), Proxmox VE 9.3, kernel `7.3.11-1asahi3-pve`.
+Running on one machine: Mac mini M2 (Mac14,3, 8 GB), Proxmox VE 9.3, kernel `7.3.11-1asahi4-pve`.
 
 | Works, tested | Loads, not exercised | Not tested |
 |---|---|---|
@@ -46,14 +46,24 @@ The repository therefore carries m1n1 and asahi-scripts from Debian testing.
 | `image/` | installer image builder, macOS bootstrap script, VM test |
 | `packages/` | small packages: apt policy, first-boot setup, `proxmox-default-kernel` |
 
-The kernel source is a separate repository: a clone of `git.proxmox.com/git/proxmox-kernel.git`
-with the packaging branch `asahi/7.3`.
+The kernel source is a separate repository,
+[0lini/proxmox-kernel-asahi](https://github.com/0lini/proxmox-kernel-asahi): the Proxmox kernel
+tree (`git.proxmox.com/git/proxmox-kernel.git`) with the packaging branch `pve-asahi/7.3`.
+
+## Repository
+
+The packages are in a signed, flat apt repository served from the assets of the
+[`apt` release](https://github.com/0lini/pve-asahi/releases/tag/apt):
+
+    deb [signed-by=/usr/share/keyrings/pve-asahi-archive-keyring.gpg] https://github.com/0lini/pve-asahi/releases/download/apt ./
+
+Signing key fingerprint: `C49D 4A08 AF95 3794 15BA  80BD 7EB5 DD39 9327 DE05`.
 
 ## Building the kernel
 
 On an arm64 Linux host with podman, about 45 minutes and 40 GB on an M2:
 
-    kernel/build.sh /path/to/proxmox-kernel      # checked out on asahi/7.3
+    kernel/build.sh /path/to/proxmox-kernel      # checked out on pve-asahi/7.3
     repo/mkrepo.sh /path/to/proxmox-kernel/build-output dist/repo [gpg key id]
 
 ## Installing
@@ -64,7 +74,7 @@ On an arm64 Linux host with podman, about 45 minutes and 40 GB on an M2:
 kernel and Proxmox VE preinstalled. `image/mksite.sh` lays out the files to serve over HTTP. From
 macOS:
 
-    curl -sL https://<site>/install | sh
+    curl -sL https://github.com/0lini/pve-asahi/releases/latest/download/install | sh
 
 On the first boot a console dialog asks for host name, address, gateway, DNS server and the root
 password, pre-filled from DHCP. For a headless install put the answers in `pve-asahi.conf` on the
@@ -84,7 +94,10 @@ host and checks the unattended first boot; it cannot cover the Apple specific pa
 Install Debian 13 with the [Debian Bananas](https://wiki.debian.org/Teams/Bananas) installer, boot
 it, then as root:
 
-    install/pve-asahi-setup.sh --repo <repository URL or directory> --keyring <keyring.gpg> \
+    curl -fsSLO https://github.com/0lini/pve-asahi/releases/download/apt/pve-asahi-archive-keyring.gpg
+    curl -fsSLO https://raw.githubusercontent.com/0lini/pve-asahi/main/install/pve-asahi-setup.sh
+    bash pve-asahi-setup.sh --repo https://github.com/0lini/pve-asahi/releases/download/apt \
+        --keyring pve-asahi-archive-keyring.gpg \
         --fqdn pve.example.org --bridge 192.0.2.10/24 --gateway 192.0.2.1
 
 Reboot, set a root password and open `https://<address>:8006`.
@@ -93,7 +106,7 @@ Reboot, set a root password and open `https://<address>:8006`.
 
 Inside the build container, in the `proxmox-kernel` checkout:
 
-    git fetch origin && git merge origin/proxmox/7.3      # new Proxmox release
+    git fetch origin && git merge origin/proxmox/7.3      # new Proxmox release, on pve-asahi/7.3
     gbp pq import --force
     git fetch asahi tag asahi-7.3.x-y
     # drop the old asahi commits from the patch queue, then:
@@ -119,5 +132,6 @@ a Fedora Asahi Remix kernel config (`/lib/modules/<version>/config` in the `kern
 ## Licence
 
 The scripts here are MIT licensed. The kernel is GPL-2.0; the complete corresponding source of the
-distributed packages is the `asahi/7.3` branch at the commit recorded in each package under
+distributed packages is in [0lini/proxmox-kernel-asahi](https://github.com/0lini/proxmox-kernel-asahi),
+at the commit recorded in each package under
 `/usr/share/doc/proxmox-kernel-*/SOURCE`.
