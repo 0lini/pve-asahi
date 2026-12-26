@@ -130,7 +130,7 @@ in_root systemctl disable systemd-networkd systemd-networkd.socket systemd-netwo
 in_root systemctl is-enabled pve-asahi-firstboot.service >/dev/null
 
 echo "==> boot loader"
-sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=""/' "$R/etc/default/grub"
+sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet"/' "$R/etc/default/grub"
 # grub-mkconfig skips kernels when the root file system is a loop-mounted file, so the image gets
 # a minimal grub.cfg; the first boot replaces it with a generated one.
 mkdir -p "$R/boot/grub"
@@ -142,7 +142,7 @@ insmod ext2
 insmod gzio
 menuentry "Proxmox VE (first boot, Linux $KVER)" {
 	search --no-floppy --fs-uuid --set=root $ROOT_UUID
-	linux /boot/vmlinuz-$KVER root=UUID=$ROOT_UUID ro
+	linux /boot/vmlinuz-$KVER root=UUID=$ROOT_UUID ro quiet
 	initrd /boot/initrd.img-$KVER
 }
 EOF
