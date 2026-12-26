@@ -61,6 +61,29 @@ if true; then
     echo "  Extracting..."
     tar xf "$PKG"
 
+    # The OS package is a GitHub release asset. GitHub redirects such downloads to a signed,
+    # short-lived URL, but the installer's range reader drops the query string of a redirect
+    # target and never follows the redirect again. Teach it both.
+    echo "  Patching the download code for signed redirects..."
+    perl -0pi -e '
+        s{con\.request\("HEAD", self\.url\.path,}
+         {con.request("HEAD", self.url.path + ("?" + self.url.query if self.url.query else ""),}
+            or die "urlcache.py: HEAD request not found\n";
+        s{(        path = self\.url\.path\n)        if bypass_cache:\n}
+         {$1        if self.url.query:\n            path += "?" + self.url.query\n        elif bypass_cache:\n}
+            or die "urlcache.py: path setup not found\n";
+        s{(            d = res\.read\(\)\n)(        except Exception as e:\n            logging\.error\(f"Request failed)}
+         {$1            if res.status not in (200, 206):\n                raise Exception(f"HTTP status {res.status}")\n$2}
+            or die "urlcache.py: response handling not found\n";
+        s{(                time\.sleep\(sleep\)\n                self\.close_connection\(\)\n)}
+         {$1                if self.url_str != parse.urlunparse(self.url):\n                    self.url = parse.urlparse(self.url_str)\n                    try:\n                        self.get_size()\n                    except Exception:\n                        pass\n}
+            or die "urlcache.py: retry handling not found\n";
+    ' urlcache.py || {
+        echo "The installer's download code has changed and could not be adapted."
+        echo "Please report this at https://github.com/0lini/pve-asahi/issues"
+        exit 1
+    }
+
     echo "  Initializing..."
     echo
 
