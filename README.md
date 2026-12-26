@@ -8,7 +8,8 @@ Linux project. Proxmox is a registered trademark of Proxmox Server Solutions Gmb
 
 ## Status
 
-Running on one machine: Mac mini M2 (Mac14,3, 8 GB), Proxmox VE 9.3, kernel `7.3.11-1asahi4-pve`.
+Installed with the published installer and running on one machine: Mac mini M2 (Mac14,3, 8 GB),
+Proxmox VE 9.3, kernel `7.3.11-1asahi4-pve`.
 
 | Works, tested | Loads, not exercised | Not tested |
 |---|---|---|
@@ -76,8 +77,13 @@ macOS:
 
     curl -sL https://github.com/0lini/pve-asahi/releases/latest/download/install | sh
 
-On the first boot a console dialog asks for host name, address, gateway, DNS server and the root
-password, pre-filled from DHCP. For a headless install put the answers in `pve-asahi.conf` on the
+The installer needs a user logged in at the Mac's own screen; over SSH alone it refuses to run.
+It ends by shutting the Mac down. Then hold the power button until "Loading startup options"
+appears, choose "Proxmox VE" and follow the prompts. A normal, short press instead leads to a
+"macOS needs to be reinstalled" screen: shut down and hold the button properly.
+
+On the first boot a dialog on the display asks for host name, address, gateway, DNS server and the
+root password, pre-filled from DHCP. For a headless install put the answers in `pve-asahi.conf` on the
 EFI partition before the first boot (from macOS it is the volume named `EFI - ...`):
 
     FQDN=pve.example.org
@@ -124,6 +130,8 @@ a Fedora Asahi Remix kernel config (`/lib/modules/<version>/config` in the `kern
   picked from the boot menu with it. Try a new kernel once with `grub-reboot` before making it the
   default. If a kernel does not boot, hold the power button, start macOS and restore
   `m1n1/boot.bin.old` on the EFI partition, or reinstall.
+- The default kernel console on Apple Silicon is the debug serial port, not the display. Kernel
+  messages still reach the display, but anything written to `/dev/console` does not.
 - `proxmox-boot-tool` and ZFS on root are not supported; boot is m1n1, U-Boot, GRUB on ext4.
 - Kernel log noise: missing optional `tigon/tg357766.bin` (Ethernet works), no firmware for the
   video decoder, Bluetooth codec warnings.
