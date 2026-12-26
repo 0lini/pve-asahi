@@ -98,10 +98,13 @@ if [ -f $ANSWERS ]; then
 fi
 
 # ---- console dialog ----------------------------------------------------------------------------
+# The dialogs draw on the terminal this service runs on (fd 4) and return their result on fd 3.
+# The usual "3>&1 1>&2 2>&3" swap would draw on stderr, which is the journal here.
+exec 4>&1
 ask() { # ask <variable> <title> <text> <validator> [password]
     local var=$1 title=$2 text=$3 check=$4 kind=${5:-inputbox} val
     while :; do
-        val=$(whiptail --title "$title" --nocancel "--$kind" "$text" 11 72 "${!var}" 3>&1 1>&2 2>&3) || return 1
+        val=$(whiptail --title "$title" --nocancel --output-fd 3 "--$kind" "$text" 11 72 "${!var}" 3>&1 1>&4) || return 1
         if $check "$val"; then printf -v "$var" '%s' "$val"; return 0; fi
         whiptail --title "$title" --msgbox "That value is not valid, please try again." 8 60
     done
@@ -123,7 +126,7 @@ if [ $have_answers = 0 ]; then
         while :; do
             ROOT_PASSWORD=; pw2=
             ask ROOT_PASSWORD "Root password" "Password for root, used for the web interface and SSH (at least 8 characters):" valid_pw passwordbox || exit 1
-            pw2=$(whiptail --title "Root password" --nocancel --passwordbox "Repeat the password:" 11 72 3>&1 1>&2 2>&3)
+            pw2=$(whiptail --title "Root password" --nocancel --output-fd 3 --passwordbox "Repeat the password:" 11 72 3>&1 1>&4)
             [ "$ROOT_PASSWORD" = "$pw2" ] && break
             whiptail --title "Root password" --msgbox "The passwords do not match." 8 60
         done

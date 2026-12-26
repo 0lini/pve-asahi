@@ -1,10 +1,10 @@
 Package: pve-asahi-firstboot
-Version: 1.3
+Version: 1.4
 Architecture: all
 Maintainer: pve-asahi maintainers <noreply@invalid>
 Section: admin
 Priority: optional
-Depends: whiptail, kbd, e2fsprogs, busybox, iproute2, openssh-server, util-linux
+Depends: whiptail, e2fsprogs, busybox, iproute2, openssh-server, util-linux
 Description: First-boot setup for Proxmox VE on Apple Silicon
  Finishes an installation written by the Asahi installer: grows the root
  file system, creates SSH host keys, and asks for host name, network settings
