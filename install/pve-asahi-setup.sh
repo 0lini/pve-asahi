@@ -96,6 +96,10 @@ Suites: trixie
 Components: main
 $SIGNED
 EOF
+# the apt policy must be in place before the Proxmox repository is added
+apt-get update -qq
+apt-get install -y -qq pve-asahi-config >/dev/null
+[ -f /etc/apt/preferences.d/pve-asahi.pref ] || die "pve-asahi-config did not install the apt policy"
 curl -fsSL -o /usr/share/keyrings/proxmox-archive-keyring.gpg.new "$PVE_KEY_URL"
 echo "$PVE_KEY_SHA256  /usr/share/keyrings/proxmox-archive-keyring.gpg.new" | sha256sum -c --quiet \
     || die "the Proxmox archive keyring does not match the expected checksum"
@@ -106,18 +110,6 @@ URIs: http://download.proxmox.com/debian/pve
 Suites: trixie
 Components: pve-no-subscription
 Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
-EOF
-cat > /etc/apt/preferences.d/pve-asahi.pref <<'EOF'
-# The generic Proxmox arm64 kernels (4K pages, no Asahi patches) do not boot on Apple Silicon.
-# Never take kernel packages from the Proxmox repository, only the pve-asahi builds.
-Package: /^proxmox-kernel-[0-9]/ /^proxmox-headers-[0-9]/ /^pve-kernel-[0-9]/ /^linux-tools-[0-9]/ proxmox-default-kernel proxmox-default-headers
-Pin: origin download.proxmox.com
-Pin-Priority: -1
-
-# m1n1 and asahi-scripts newer than Debian trixie's, needed by 7.x kernels
-Package: *
-Pin: release o=pve-asahi
-Pin-Priority: 1001
 EOF
 apt-get update -qq
 cand=$(apt-cache policy proxmox-default-kernel | sed -n 's/ *Candidate: //p')

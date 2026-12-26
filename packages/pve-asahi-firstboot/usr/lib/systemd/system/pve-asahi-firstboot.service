@@ -1,0 +1,24 @@
+[Unit]
+Description=Proxmox VE on Apple Silicon first-boot setup
+# Runs once, before the network is configured and before Proxmox VE creates its node
+# configuration, which is tied to the host name.
+ConditionPathExists=/var/lib/pve-asahi/firstboot-pending
+DefaultDependencies=no
+After=local-fs.target systemd-udev-settle.service systemd-tmpfiles-setup.service
+Wants=systemd-udev-settle.service
+Before=network-pre.target networking.service ssh.service pve-cluster.service getty@tty1.service serial-getty@ttyAMA0.service getty.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/pve-asahi/firstboot
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=journal+console
+TTYPath=/dev/console
+TTYReset=yes
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

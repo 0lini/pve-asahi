@@ -1,0 +1,10 @@
+# The generic Proxmox arm64 kernels (4K pages, no Asahi patches) do not boot on Apple Silicon.
+# Never take kernel packages from the Proxmox repository, only the pve-asahi builds.
+Package: /^proxmox-kernel-[0-9]/ /^proxmox-headers-[0-9]/ /^pve-kernel-[0-9]/ /^linux-tools-[0-9]/ proxmox-default-kernel proxmox-default-headers
+Pin: origin download.proxmox.com
+Pin-Priority: -1
+
+# m1n1 and asahi-scripts newer than Debian trixie's, needed by 7.x kernels
+Package: *
+Pin: release o=pve-asahi
+Pin-Priority: 1001

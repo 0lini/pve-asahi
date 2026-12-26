@@ -1,0 +1,12 @@
+Package: pve-asahi-config
+Version: 1.0
+Architecture: all
+Maintainer: pve-asahi maintainers <noreply@invalid>
+Section: admin
+Priority: optional
+Description: apt policy for Proxmox VE on Apple Silicon
+ Keeps the generic Proxmox arm64 kernels, which do not boot on Apple Silicon,
+ from being installed, and prefers the pve-asahi builds of the kernel and of
+ the Asahi boot packages.
+ .
+ Unofficial package, not provided or supported by Proxmox Server Solutions.

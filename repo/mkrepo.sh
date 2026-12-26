@@ -1,6 +1,6 @@
 #!/bin/bash
-# Assemble the apt repository: the locally built kernel packages, a proxmox-default-kernel meta
-# package that points Proxmox VE at them, and the Asahi boot packages a 7.x kernel needs.
+# Assemble the apt repository: the locally built kernel packages, the packages from packages/,
+# and the Asahi boot packages a 7.x kernel needs.
 #
 # usage: mkrepo.sh <dir with kernel .debs> <output dir> [gpg key id]
 #   Without a key id the repository is unsigned and only usable with [trusted=yes].
@@ -20,27 +20,17 @@ for d in $BOOT_DEBS; do
     [ -f "$pool/$(basename "$d")" ] || curl -fsSL -o "$pool/$(basename "$d")" "http://deb.debian.org/debian/$d"
 done
 
-# proxmox-ve depends on proxmox-default-kernel, whose official version depends on the generic
-# arm64 kernel. Ship our own that depends on the Asahi series instead.
+# the small packages kept in this repository (apt policy, first-boot setup, and the
+# proxmox-default-kernel meta package: proxmox-ve depends on it, and the official one depends on
+# the generic arm64 kernel)
+here=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/pdk/DEBIAN" "$tmp/pdk/usr/share/doc/proxmox-default-kernel"
-cat > "$tmp/pdk/DEBIAN/control" <<CTL
-Package: proxmox-default-kernel
-Version: 9.9.0+asahi1
-Architecture: all
-Maintainer: pve-asahi maintainers <noreply@invalid>
-Section: kernel
-Priority: optional
-Depends: proxmox-kernel-$SERIES
-Description: Default Proxmox kernel for Apple Silicon (Asahi build)
- Replaces the official meta package, so that Proxmox VE on Apple Silicon
- depends on the proxmox-kernel-$SERIES build with the Asahi Linux patches
- instead of the generic arm64 kernel, which does not boot on this hardware.
- .
- Unofficial package, not provided or supported by Proxmox Server Solutions.
-CTL
-echo "Unofficial meta package, see the pve-asahi project." > "$tmp/pdk/usr/share/doc/proxmox-default-kernel/README"
-dpkg-deb --root-owner-group -b "$tmp/pdk" "$pool/proxmox-default-kernel_9.9.0+asahi1_all.deb" >/dev/null
+for p in "$here"/packages/*/; do
+    name=$(sed -n 's/^Package: //p' "$p/DEBIAN/control"); ver=$(sed -n 's/^Version: //p' "$p/DEBIAN/control")
+    arch=$(sed -n 's/^Architecture: //p' "$p/DEBIAN/control")
+    rm -f "$pool/${name}"_*.deb
+    dpkg-deb --root-owner-group -b "$p" "$pool/${name}_${ver}_${arch}.deb" >/dev/null
+done
 
 (cd "$out" && apt-ftparchive --arch arm64 packages pool > "$bin/Packages")
 gzip -9kf "$bin/Packages"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# udhcpc event script: record the offered lease, do not configure anything
+[ "$1" = bound ] || exit 0
+{
+    echo "LEASE_IP=$ip"
+    echo "LEASE_MASK=$subnet"
+    echo "LEASE_ROUTER=${router%% *}"
+    echo "LEASE_DNS=${dns%% *}"
+    echo "LEASE_DOMAIN=$domain"
+} > /run/pve-asahi-lease

@@ -1,0 +1,13 @@
+Package: proxmox-default-kernel
+Version: 9.9.0+asahi1
+Architecture: all
+Maintainer: pve-asahi maintainers <noreply@invalid>
+Section: kernel
+Priority: optional
+Depends: proxmox-kernel-7.3, pve-asahi-config
+Description: Default Proxmox kernel for Apple Silicon (Asahi build)
+ Replaces the official meta package, so that Proxmox VE on Apple Silicon
+ depends on the proxmox-kernel build with the Asahi Linux patches instead of
+ the generic arm64 kernel, which does not boot on this hardware.
+ .
+ Unofficial package, not provided or supported by Proxmox Server Solutions.
