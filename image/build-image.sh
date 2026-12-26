@@ -25,7 +25,7 @@ PVE_KEY_URL=https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 
 [ "$(dpkg --print-architecture)" = arm64 ] || { echo "arm64 only" >&2; exit 1; }
-[ -f "$REPO/dists/trixie/Release" ] || { echo "no apt repository in $REPO" >&2; exit 1; }
+[ -f "$REPO/Release" ] || { echo "no apt repository in $REPO" >&2; exit 1; }
 [ -z "$REPO_URL" ] || [ -n "$KEYRING" ] || { echo "REPO_URL needs KEYRING" >&2; exit 1; }
 
 apt-get update -qq
@@ -63,7 +63,7 @@ deb http://deb.debian.org/debian trixie main contrib non-free-firmware
 deb http://deb.debian.org/debian trixie-updates main contrib non-free-firmware
 deb http://security.debian.org/debian-security trixie-security main contrib non-free-firmware
 EOF
-printf 'Types: deb\nURIs: file:/repo\nSuites: trixie\nComponents: main\nTrusted: yes\n' \
+printf 'Types: deb\nURIs: file:/repo\nSuites: ./\nTrusted: yes\n' \
     > "$R/etc/apt/sources.list.d/pve-asahi.sources"
 # Proxmox VE needs the host name to resolve to a non-loopback address; the real values are set on
 # first boot. The build host's name must not leak into the image.
@@ -166,8 +166,7 @@ if [ -n "$REPO_URL" ]; then
     cat > "$R/etc/apt/sources.list.d/pve-asahi.sources" <<EOF
 Types: deb
 URIs: $REPO_URL
-Suites: trixie
-Components: main
+Suites: ./
 Signed-By: /usr/share/keyrings/pve-asahi-archive-keyring.gpg
 EOF
 else
@@ -187,15 +186,17 @@ in_root dpkg-query -W -f '${Package} ${Version}\n' > "$OUT/packages.txt"
 cleanup; trap - EXIT; rmdir "$R/repo" 2>/dev/null || true
 
 echo "==> shrinking and packing"
-e2fsck -fy "$IMG" >/dev/null || [ $? -le 1 ]
+# discard free blocks, so that deleted data does not end up in the package
+e2fsck -fy -E discard "$IMG" >/dev/null || [ $? -le 1 ]
 resize2fs -M "$IMG" >/dev/null 2>&1
 blocks=$(dumpe2fs -h "$IMG" 2>/dev/null | sed -n 's/^Block count: *//p')
 bsize=$(dumpe2fs -h "$IMG" 2>/dev/null | sed -n 's/^Block size: *//p')
 # leave some room so that the first boot can run before the file system is grown; MiB aligned
 size=$(( (blocks * bsize / 1048576 + 512) * 1048576 ))
-truncate -s $size "$IMG"; resize2fs "$IMG" >/dev/null 2>&1; e2fsck -fn "$IMG" >/dev/null
+truncate -s $size "$IMG"; resize2fs "$IMG" >/dev/null 2>&1
+e2fsck -fy -E discard "$IMG" >/dev/null || [ $? -le 1 ]
 
-VERSION=$(date -u +%Y%m%d)-${KVER%-pve}
+VERSION=${VERSION:-$(date -u +%Y%m%d)}-${KVER%-pve}
 PKG=pve-asahi-$VERSION.zip
 rm -f "$OUT/$PKG"; (cd "$WORK" && zip -q -r -1 "$OUT/$PKG" esp root.img)
 cat > "$OUT/installer_data.json" <<EOF

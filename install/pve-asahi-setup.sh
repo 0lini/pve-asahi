@@ -92,8 +92,7 @@ fi
 cat > /etc/apt/sources.list.d/pve-asahi.sources <<EOF
 Types: deb
 URIs: $URI
-Suites: trixie
-Components: main
+Suites: ./
 $SIGNED
 EOF
 # the apt policy must be in place before the Proxmox repository is added

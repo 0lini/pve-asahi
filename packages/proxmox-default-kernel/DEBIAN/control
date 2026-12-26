@@ -1,5 +1,5 @@
 Package: proxmox-default-kernel
-Version: 9.9.0+asahi1
+Version: 9.9.0-asahi2
 Architecture: all
 Maintainer: pve-asahi maintainers <noreply@invalid>
 Section: kernel
