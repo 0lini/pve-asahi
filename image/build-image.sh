@@ -93,7 +93,7 @@ case $cand in *asahi*) ;; *) echo "apt would pick proxmox-default-kernel '$cand'
 
 echo "==> kernel and boot packages"
 cat > "$R/tmp/debconf" <<EOF
-grub-efi-arm64 grub2/force_efi_extra_removable boolean true
+grub-efi-arm64 grub2/force_efi_extra_removable boolean false
 grub-efi-arm64 grub2/update_nvram boolean false
 postfix postfix/main_mailer_type select Local only
 postfix postfix/mailname string pve.invalid

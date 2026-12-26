@@ -10,7 +10,7 @@
 set -euo pipefail
 OUT=$(readlink -f "${1:?usage: test-vm.sh <image out dir> [vmid]}"); VMID=${2:-9900}
 NET=10.99.99; HOSTIP=$NET.1; VMIP=$NET.2
-T=$(mktemp -d); KEEP=${KEEP:-0}
+T=$(mktemp -d -p /var/tmp); KEEP=${KEEP:-0}
 ssh_vm() { ssh -i "$T/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR root@$VMIP "$@"; }
 cleanup() {
     set +e
@@ -40,12 +40,19 @@ EOF
 mcopy -s -i "$T/esp.img" "$OUT/work/esp/EFI" "$OUT/work/esp/m1n1" ::/
 mcopy -i "$T/esp.img" "$T/pve-asahi.conf" ::/pve-asahi.conf
 
+# one GPT disk with an EFI and a root partition, as on the Mac after the Asahi installer ran; the
+# root partition is larger than the image, like with the installer's "expand"
+rootsz=$(stat -c %s "$OUT/work/root.img")
+truncate -s $(( 1048576 + 209715200 + rootsz + 6 * 1073741824 + 1048576 )) "$T/disk.img"
+printf 'label: gpt\nstart=2048, size=409600, type=U\nstart=411648, type=L\n' | sfdisk -q "$T/disk.img"
+dd if="$T/esp.img" of="$T/disk.img" bs=1M seek=1 conv=notrunc status=none
+dd if="$OUT/work/root.img" of="$T/disk.img" bs=1M seek=201 conv=notrunc,sparse status=none
+
 qm create $VMID --name pve-asahi-image-test --memory 3072 --cores 4 --cpu host --bios ovmf \
     --efidisk0 local:1,efitype=4m,format=qcow2 --scsihw virtio-scsi-pci \
-    --scsi0 "local:0,import-from=$T/esp.img,format=qcow2" \
-    --scsi1 "local:0,import-from=$OUT/work/root.img,format=qcow2" \
+    --scsi0 "local:0,import-from=$T/disk.img,format=qcow2" \
     --net0 virtio,bridge=vmbr0 --serial0 socket --boot order=scsi0 --ostype l26 >/dev/null
-qm resize $VMID scsi1 +6G >/dev/null
+rm -f "$T/disk.img" "$T/esp.img"
 ip addr add $HOSTIP/24 dev vmbr0
 qm start $VMID
 
@@ -62,7 +69,8 @@ check() { # check <description> <command...>
     local d=$1; shift
     if out=$(ssh_vm "$@" 2>&1); then echo "ok   $d${out:+: $out}"; else echo "FAIL $d: $out"; fail=1; fi
 }
-for _ in $(seq 1 30); do ssh_vm 'curl -sk -o /dev/null https://127.0.0.1:8006/' 2>/dev/null && break; sleep 5; done
+# on its first start pveproxy runs pveupdate before it reports ready
+ssh_vm 'timeout 300 systemctl is-system-running --wait' >/dev/null 2>&1 || true
 check "kernel"                 'uname -r'
 check "16K pages"              '[ "$(getconf PAGESIZE)" = 16384 ] && echo 16384'
 check "first boot finished"    '[ ! -e /var/lib/pve-asahi/firstboot-pending ] && systemctl is-active pve-asahi-firstboot.service'
@@ -75,6 +83,7 @@ check "bridge"                 "ip -br a show vmbr0 | grep -o '$VMIP/24'"
 check "no failed units"        '[ -z "$(systemctl --failed --no-legend)" ] || { systemctl --failed --no-legend; false; }'
 check "pve services"           'for s in pve-cluster pvedaemon pveproxy pvestatd; do systemctl is-active -q $s || { echo $s; exit 1; }; done; pveversion'
 check "web interface"          'curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:8006/ | grep 200'
+check "boot loader"            '[ "$(ls /boot/efi/EFI/BOOT/)" = BOOTAA64.EFI ] && grep -c "menuentry .*Linux" /boot/grub/grub.cfg'
 check "node name"              'ls /etc/pve/nodes/'
 check "storage"                'pvesm status | grep -c active'
 check "zfs module"             'modprobe zfs && cat /sys/module/zfs/version'

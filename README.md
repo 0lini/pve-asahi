@@ -8,7 +8,7 @@ Linux project. Proxmox is a registered trademark of Proxmox Server Solutions Gmb
 
 ## Status
 
-Running on one machine: Mac mini M2 (Mac14,3, 8 GB), Proxmox VE 9.3, kernel `7.3.11-1asahi2-pve`.
+Running on one machine: Mac mini M2 (Mac14,3, 8 GB), Proxmox VE 9.3, kernel `7.3.11-1asahi3-pve`.
 
 | Works, tested | Loads, not exercised | Not tested |
 |---|---|---|
@@ -30,6 +30,8 @@ The official Proxmox arm64 kernel uses 4K pages and has no Asahi patches; Apple'
 - the Apple SoC watchdog driver built in. The boot loader hands over with the watchdog armed, and
   Proxmox blacklists all watchdog modules, so as a module the machine resets 55 seconds after boot
 - the Apple device trees in the kernel package, where `update-m1n1` picks them up
+- a fix for the Apple NVMe driver: direct I/O with unaligned buffers, as QEMU 11 issues it, crashed
+  the NVMe controller firmware and took the disk offline until reset
 
 m1n1 2.0 or newer is required: with Debian trixie's m1n1 1.4 the USB-C PHY driver fails to probe.
 The repository therefore carries m1n1 and asahi-scripts from Debian testing.
@@ -41,7 +43,8 @@ The repository therefore carries m1n1 and asahi-scripts from Debian testing.
 | `kernel/` | build container, native build script, scripts to import an Asahi tag and derive the config |
 | `repo/mkrepo.sh` | assembles the apt repository from the built packages |
 | `install/pve-asahi-setup.sh` | turns Debian trixie on an Apple Silicon Mac into a Proxmox VE host |
-| `image/build-rootfs.sh` | builds a minimal Debian trixie root filesystem image (development bootstrap) |
+| `image/` | installer image builder, macOS bootstrap script, VM test |
+| `packages/` | small packages: apt policy, first-boot setup, `proxmox-default-kernel` |
 
 The kernel source is a separate repository: a clone of `git.proxmox.com/git/proxmox-kernel.git`
 with the packaging branch `asahi/7.3`.
@@ -54,6 +57,29 @@ On an arm64 Linux host with podman, about 45 minutes and 40 GB on an M2:
     repo/mkrepo.sh /path/to/proxmox-kernel/build-output dist/repo [gpg key id]
 
 ## Installing
+
+### With the installer image
+
+`image/build-image.sh` builds an OS package for the Asahi Linux installer: Debian trixie with the
+kernel and Proxmox VE preinstalled. `image/mksite.sh` lays out the files to serve over HTTP. From
+macOS:
+
+    curl -sL https://<site>/install | sh
+
+On the first boot a console dialog asks for host name, address, gateway, DNS server and the root
+password, pre-filled from DHCP. For a headless install put the answers in `pve-asahi.conf` on the
+EFI partition before the first boot (from macOS it is the volume named `EFI - ...`):
+
+    FQDN=pve.example.org
+    ADDRESS=192.0.2.10/24
+    GATEWAY=192.0.2.1
+    DNS=192.0.2.1
+    ROOT_PASSWORD=...          # or ROOT_PASSWORD_HASH=..., and/or SSH_KEY=ssh-ed25519 ...
+
+The file is deleted after use. `image/test-vm.sh` boots the image in a VM on a Proxmox VE arm64
+host and checks the unattended first boot; it cannot cover the Apple specific parts.
+
+### On an existing Debian install
 
 Install Debian 13 with the [Debian Bananas](https://wiki.debian.org/Teams/Bananas) installer, boot
 it, then as root:
