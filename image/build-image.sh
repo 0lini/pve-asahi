@@ -126,7 +126,9 @@ printf 'PermitRootLogin yes\n' > "$R/etc/ssh/sshd_config.d/pve-asahi.conf"
 in_root passwd -l root >/dev/null
 printf 'auto lo\niface lo inet loopback\n\nsource /etc/network/interfaces.d/*\n' > "$R/etc/network/interfaces"
 in_root systemctl disable systemd-networkd systemd-networkd.socket systemd-networkd-wait-online >/dev/null 2>&1 || true
-[ -e "$R/usr/lib/systemd/system/pve-asahi-firstboot.service" ] && [ -e "$R/var/lib/pve-asahi/firstboot-pending" ]
+# arm the first-boot setup. The marker is not part of the package, an update must not re-arm it.
+mkdir -p "$R/var/lib/pve-asahi"; : > "$R/var/lib/pve-asahi/firstboot-pending"
+[ -e "$R/usr/lib/systemd/system/pve-asahi-firstboot.service" ]
 in_root systemctl is-enabled pve-asahi-firstboot.service >/dev/null
 
 echo "==> boot loader"
