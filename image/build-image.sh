@@ -88,8 +88,8 @@ Components: pve-no-subscription
 Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
 EOF
 in_root apt-get update -qq
-in_root apt-cache policy proxmox-default-kernel | grep -q 'Candidate: .*asahi' \
-    || { echo "apt would not pick the pve-asahi kernel" >&2; exit 1; }
+cand=$(in_root apt-cache policy proxmox-default-kernel | sed -n 's/ *Candidate: //p')
+case $cand in *asahi*) ;; *) echo "apt would pick proxmox-default-kernel '$cand', not the pve-asahi build" >&2; exit 1 ;; esac
 
 echo "==> kernel and boot packages"
 cat > "$R/tmp/debconf" <<EOF
@@ -100,7 +100,7 @@ postfix postfix/mailname string pve.invalid
 EOF
 in_root debconf-set-selections /tmp/debconf
 echo "RESUME=none" > "$R/etc/initramfs-tools-resume.tmp"
-in_root apt-get install -y -qq --no-install-recommends initramfs-tools zstd busybox >/dev/null
+in_root apt-get install -y -qq --no-install-recommends initramfs-tools zstd busybox e2fsprogs >/dev/null
 mkdir -p "$R/etc/initramfs-tools/conf.d"; mv "$R/etc/initramfs-tools-resume.tmp" "$R/etc/initramfs-tools/conf.d/resume"
 in_root apt-get install -y -qq -o Dpkg::Options::=--force-confold \
     proxmox-default-kernel m1n1 asahi-scripts asahi-fwextract u-boot-asahi \
@@ -131,8 +131,21 @@ in_root systemctl is-enabled pve-asahi-firstboot.service >/dev/null
 
 echo "==> boot loader"
 sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=""/' "$R/etc/default/grub"
-in_root grub-mkconfig -o /boot/grub/grub.cfg 2>&1 | grep -E 'Found linux|error' || true
-grep -q "root=UUID=$ROOT_UUID" "$R/boot/grub/grub.cfg" || { echo "grub.cfg does not boot by UUID" >&2; exit 1; }
+# grub-mkconfig skips kernels when the root file system is a loop-mounted file, so the image gets
+# a minimal grub.cfg; the first boot replaces it with a generated one.
+mkdir -p "$R/boot/grub"
+cat > "$R/boot/grub/grub.cfg" <<EOF
+set timeout=5
+set default=0
+insmod part_gpt
+insmod ext2
+insmod gzio
+menuentry "Proxmox VE (first boot, Linux $KVER)" {
+	search --no-floppy --fs-uuid --set=root $ROOT_UUID
+	linux /boot/vmlinuz-$KVER root=UUID=$ROOT_UUID ro
+	initrd /boot/initrd.img-$KVER
+}
+EOF
 # First-stage GRUB for the removable media path; replaced by grub-install on first boot.
 cat > "$R/tmp/embed.cfg" <<EOF
 search --no-floppy --fs-uuid --set=root $ROOT_UUID
@@ -170,7 +183,7 @@ rm -f "$R/usr/sbin/policy-rc.d" "$R"/etc/ssh/ssh_host_*key* "$R/tmp/"* "$R/var/l
 printf '127.0.0.1 localhost\n' > "$R/etc/hosts"
 rm -rf "$R"/var/lib/apt/lists/* "$R"/var/log/*.log "$R"/var/log/apt/* "$R"/var/cache/debconf/*-old
 in_root dpkg-query -W -f '${Package} ${Version}\n' > "$OUT/packages.txt"
-du -sh "$R" | sed 's/^/    installed size: /'
+(du -shx "$R" 2>/dev/null || true) | sed 's/^/    installed size: /'
 cleanup; trap - EXIT; rmdir "$R/repo" 2>/dev/null || true
 
 echo "==> shrinking and packing"

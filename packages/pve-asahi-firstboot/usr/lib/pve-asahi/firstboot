@@ -40,6 +40,8 @@ if [ -d /sys/firmware/efi ] && mountpoint -q /boot/efi; then
     grub-install --target=arm64-efi --efi-directory=/boot/efi --removable --no-nvram >/dev/null 2>&1 \
         || log "grub-install failed, keeping the boot loader from the image"
 fi
+# the image's grub.cfg was generated at build time, regenerate it for the real disk
+update-grub >/dev/null 2>&1 || log "update-grub failed, keeping the configuration from the image"
 
 # ---- wired interface and DHCP offer, used as defaults -------------------------------------------
 NIC=
