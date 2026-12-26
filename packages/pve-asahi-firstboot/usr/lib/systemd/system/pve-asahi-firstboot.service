@@ -13,11 +13,14 @@ Conflicts=shutdown.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/pve-asahi/firstboot
+# The dialog needs the display and keyboard. /dev/console is not that on Apple Silicon: the
+# device tree makes the debug serial port the kernel's preferred console.
 StandardInput=tty-force
 StandardOutput=tty
-StandardError=journal+console
-TTYPath=/dev/console
+StandardError=journal
+TTYPath=/dev/tty1
 TTYReset=yes
+TTYVHangup=yes
 TimeoutStartSec=infinity
 
 [Install]

@@ -3,7 +3,7 @@
 # comes up and before Proxmox VE starts for the first time.
 #
 # Settings come from pve-asahi.conf on the EFI system partition if it is complete, otherwise from
-# a console dialog. Recognised keys, one KEY=value per line:
+# a dialog on the first virtual terminal (display and keyboard). Recognised keys, one KEY=value per line:
 #   FQDN=pve.example.org          ADDRESS=192.0.2.10/24     GATEWAY=192.0.2.1     DNS=192.0.2.1
 #   ROOT_PASSWORD=...   or   ROOT_PASSWORD_HASH=<crypt(3) hash>   and/or   SSH_KEY=ssh-ed25519 AAAA...
 set -u
@@ -109,6 +109,7 @@ ask() { # ask <variable> <title> <text> <validator> [password]
 valid_pw() { [ ${#1} -ge 8 ]; }
 
 if [ $have_answers = 0 ]; then
+    chvt 1 2>/dev/null
     if ! command -v whiptail >/dev/null || ! [ -t 0 ]; then
         log "no console available for the setup dialog and no usable $ANSWERS; trying again on the next boot"
         exit 1
